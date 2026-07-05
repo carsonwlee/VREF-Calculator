@@ -144,7 +144,7 @@ class VrefGui:
             self.root.after(0, lambda: self._on_compute_success(result))
 
     def _on_compute_success(self, result: VrefResult) -> None:
-        self._model.set(f"{result.model_name} [{result.model_id}]")
+        self._model.set(result.model_name)
         self._landing_weight.set(f"{result.landing_weight_lb:,.0f} lb")
         self._vref.set(f"{result.vref_kias:.0f} KIAS")
         self._status.set("")
