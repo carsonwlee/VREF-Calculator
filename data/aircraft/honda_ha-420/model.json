@@ -1,0 +1,11 @@
+{
+  "make": "Honda",
+  "model": "HA-420",
+  "airframe_aliases": ["Honda HA-420", "HA-420", "HA420", "HondaJet"],
+  "fuel_density_lb_per_gal": 6.7,
+  "landing_ias_threshold_kt": 60,
+  "num_engines": 2,
+  "pom_file": "pom_high_speed_cruise.csv",
+  "afm_vref_file": "afm_vref.csv",
+  "notes": "POM High Speed Cruise (Flaps UP, AEO, Ice Protection Off). AFM Uncorrected Landing Field Length chart (Dry Runway, Zero Gradient, No Wind, Flaps LDG, Engine Anti-Ice On). VREF depends on landing weight only."
+}

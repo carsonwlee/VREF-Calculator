@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vref-calc"
+version = "0.1.0"
+description = "Compute VREF from Garmin flight data logs"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "pandas>=2.0",
+    "numpy>=1.24",
+]
+
+[project.scripts]
+vref = "vref_calc.gui:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["vref_calc*"]
