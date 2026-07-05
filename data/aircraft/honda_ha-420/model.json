@@ -2,7 +2,7 @@
   "make": "Honda",
   "model": "HA-420",
   "airframe_aliases": ["Honda HA-420", "HA-420", "HA420", "HondaJet"],
-  "fuel_density_lb_per_gal": 6.7,
+  "fuel_density_lb_per_gal": 6.71,
   "landing_ias_threshold_kt": 60,
   "num_engines": 2,
   "pom_file": "pom_high_speed_cruise.csv",

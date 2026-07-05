@@ -150,7 +150,7 @@ data/aircraft/<make>_<model>/
   "make": "Example",
   "model": "X-100",
   "airframe_aliases": ["Example X-100", "X-100", "X100"],
-  "fuel_density_lb_per_gal": 6.7,
+  "fuel_density_lb_per_gal": 6.71,
   "landing_ias_threshold_kt": 60,
   "num_engines": 2,
   "pom_file": "pom_high_speed_cruise.csv",
