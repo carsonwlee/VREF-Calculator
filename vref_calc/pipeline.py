@@ -16,6 +16,8 @@ from vref_calc.aircraft_data import AircraftModel, resolve_and_load
 
 CRUISE_BIN_FT = 100.0
 CRUISE_BLOCK_TOLERANCE_FT = 200.0
+CRUISE_MIN_IAS_KT = 120.0
+CRUISE_MIN_TAS_KT = 150.0
 # Require IAS to stay below the landing threshold this long to count as landed,
 # so a single-sample dropout during descent can't trigger a false landing.
 LANDING_PERSIST_SECONDS = 3.0
@@ -64,6 +66,53 @@ def _longest_true_run(mask: np.ndarray) -> tuple[int, int]:
     return best_start, best_start + best_len
 
 
+def _cruise_eligible_mask(
+    pa: pd.Series,
+    ias: pd.Series,
+    tas: pd.Series,
+    pom_min_alt_ft: float,
+) -> pd.Series:
+    """Rows that look like airborne cruise (within POM altitude range and moving)."""
+    speed_ok = (ias >= CRUISE_MIN_IAS_KT) | (tas >= CRUISE_MIN_TAS_KT)
+    return (pa >= pom_min_alt_ft) & speed_ok.fillna(False)
+
+
+def _detect_cruise_block(
+    pa: pd.Series,
+    ias: pd.Series,
+    tas: pd.Series,
+    pom_min_alt_ft: float,
+    warnings: list[str],
+) -> tuple[float, int, int]:
+    """Return ``(cruise_altitude_ft, block_lo, block_hi)`` for the cruise segment.
+
+    Picks the 100-ft pressure-altitude bin with the most dwell among cruise-eligible
+    rows, then the longest contiguous eligible run within tolerance of that altitude.
+    Falls back to unfiltered bin selection when no rows qualify.
+    """
+    binned = (pa / CRUISE_BIN_FT).round() * CRUISE_BIN_FT
+    if binned.dropna().empty:
+        raise ValueError("Could not compute pressure altitude from the log (missing AltInd/BaroA).")
+
+    eligible = _cruise_eligible_mask(pa, ias, tas, pom_min_alt_ft)
+    eligible_binned = binned[eligible]
+    if eligible_binned.empty:
+        warnings.append(
+            f"No cruise-eligible samples found (PA >= {pom_min_alt_ft:.0f} ft and "
+            f"IAS >= {CRUISE_MIN_IAS_KT:.0f} kt or TAS >= {CRUISE_MIN_TAS_KT:.0f} kt); "
+            "falling back to unfiltered altitude dwell."
+        )
+        cruise_altitude_ft = float(binned.value_counts().idxmax())
+        near = (pa - cruise_altitude_ft).abs() <= CRUISE_BLOCK_TOLERANCE_FT
+    else:
+        cruise_altitude_ft = float(eligible_binned.value_counts().idxmax())
+        near = eligible & ((pa - cruise_altitude_ft).abs() <= CRUISE_BLOCK_TOLERANCE_FT)
+
+    near_arr = near.fillna(False).to_numpy()
+    block_lo, block_hi = _longest_true_run(near_arr)
+    return cruise_altitude_ft, block_lo, block_hi
+
+
 def _block_median(series: pd.Series, lo: int, hi: int, label: str,
                   warnings: list[str]) -> float:
     """Median of ``series`` over the cruise block ``[lo, hi)``.
@@ -110,16 +159,15 @@ def compute_vref(csv_path: str | Path, model_override: str | None = None) -> Vre
         atmosphere.STD_PRESSURE_INHG - frame[log_parser.COL_BARO]
     ) * atmosphere.FT_PER_INHG
 
-    # --- Cruise altitude: pressure-altitude bin with the most dwell time -----------
-    binned = (pa / CRUISE_BIN_FT).round() * CRUISE_BIN_FT
-    if binned.dropna().empty:
-        raise ValueError("Could not compute pressure altitude from the log (missing AltInd/BaroA).")
-    cruise_altitude_ft = float(binned.value_counts().idxmax())
-
-    # --- Cruise block: longest contiguous run near the cruise altitude -------------
-    near = (pa - cruise_altitude_ft).abs() <= CRUISE_BLOCK_TOLERANCE_FT
-    near_arr = near.fillna(False).to_numpy()
-    block_lo, block_hi = _longest_true_run(near_arr)  # [lo, hi)
+    # --- Cruise altitude and block (eligible rows only; see _detect_cruise_block) ---
+    pom_min_alt_ft = float(model.pom["altitude_ft"].min())
+    cruise_altitude_ft, block_lo, block_hi = _detect_cruise_block(
+        pa,
+        frame[log_parser.COL_IAS],
+        frame[log_parser.COL_TAS],
+        pom_min_alt_ft,
+        warnings,
+    )
     block_seconds = (block_hi - block_lo) * sample_dt
     mid_idx = block_lo + (block_hi - block_lo) // 2
 

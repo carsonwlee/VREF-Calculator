@@ -105,10 +105,13 @@ flowchart TD
 
 1. **Detect the aircraft** from the log's `airframe_name` (or `--model`), and load
    that model's data files and parameters.
-2. **Find the cruise altitude:** pressure altitude is computed per row, binned to the
-   nearest 100 ft, and the bin with the most dwell time wins.
-3. **Sample mid-cruise:** take the middle row of the longest continuous stretch near
-   the cruise altitude for a representative OAT and TAS.
+2. **Find the cruise altitude:** pressure altitude is computed per row and binned to
+   the nearest 100 ft. Only *cruise-eligible* rows count toward dwell time: pressure
+   altitude at or above the POM table minimum, and IAS ≥ 120 kt or TAS ≥ 150 kt
+   (to exclude ground/taxi/idle). The eligible bin with the most dwell time wins. If
+   no rows qualify, the tool falls back to unfiltered dwell and warns.
+3. **Sample mid-cruise:** take the middle row of the longest continuous stretch of
+   eligible samples near the cruise altitude for a representative OAT and TAS.
 4. **ISA deviation:** subtract standard-atmosphere temperature at that pressure
    altitude from the observed OAT (tropopause-aware — the standard temperature holds
    constant above 36,089 ft).

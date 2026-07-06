@@ -16,6 +16,9 @@ dependencies = [
 [project.scripts]
 vref = "vref_calc.gui:main"
 
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["vref_calc*"]
