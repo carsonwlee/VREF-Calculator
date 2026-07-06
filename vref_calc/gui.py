@@ -135,13 +135,13 @@ class VrefGui:
         try:
             result = compute_vref(path)
         except ModelResolutionError as exc:
-            self.root.after(0, lambda: self._on_compute_error(str(exc)))
+            self.root.after(0, lambda m=str(exc): self._on_compute_error(m))
         except (FileNotFoundError, ValueError) as exc:
-            self.root.after(0, lambda: self._on_compute_error(str(exc)))
+            self.root.after(0, lambda m=str(exc): self._on_compute_error(m))
         except Exception as exc:
-            self.root.after(0, lambda: self._on_compute_error(f"Unexpected error: {exc}"))
+            self.root.after(0, lambda m=f"Unexpected error: {exc}": self._on_compute_error(m))
         else:
-            self.root.after(0, lambda: self._on_compute_success(result))
+            self.root.after(0, lambda r=result: self._on_compute_success(r))
 
     def _on_compute_success(self, result: VrefResult) -> None:
         self._model.set(result.model_name)

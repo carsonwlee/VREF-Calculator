@@ -45,10 +45,12 @@ python -m vref_calc path/to/flight_log.csv --model <make>_<model>
 Prefer a window? Browse for a CSV, click **Calculate**, and read the result:
 
 ```bash
-vref
+./vref
 ```
 
-After `pip install -e .`, the `vref` command is on your PATH. Without installing, the same GUI opens with `python -m vref_calc` (no CSV argument).
+The `./vref` launcher creates `.venv`, installs dependencies on first run, and opens the GUI — no manual setup or `source .venv/bin/activate` needed.
+
+After a one-time `pip install -e .` with the venv activated, you can also run `vref` directly from that shell.
 
 The GUI uses tkinter, which ships with standard Python. If it fails to start, use a
 Python build that includes Tcl/Tk (e.g. the python.org installer) or install your
