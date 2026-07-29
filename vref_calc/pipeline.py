@@ -21,6 +21,12 @@ CRUISE_MIN_TAS_KT = 150.0
 # Require IAS to stay below the landing threshold this long to count as landed,
 # so a single-sample dropout during descent can't trigger a false landing.
 LANDING_PERSIST_SECONDS = 3.0
+# POM cruise charts assume engines at maximum continuous power (MCP). Below roughly
+# FL300, indicated airspeed approaches VMO and thrust must be reduced to stay within
+# limits, so logged TAS/fuel-flow no longer match chart conditions. Require a
+# sustained high-altitude segment before estimating VREF.
+FL300_FT = 30_000.0
+MIN_HIGH_ALT_SECONDS = 20 * 60
 
 
 @dataclass
@@ -48,6 +54,38 @@ class VrefResult:
 
     vref_kias: float
     warnings: list[str] = field(default_factory=list)
+
+
+def _longest_seconds_above_altitude(
+    pa: pd.Series,
+    sample_dt: float,
+    altitude_ft: float,
+) -> float:
+    """Return the duration (seconds) of the longest contiguous run with PA >= altitude_ft."""
+    above = pa.ge(altitude_ft).fillna(False).to_numpy()
+    block_lo, block_hi = _longest_true_run(above)
+    return (block_hi - block_lo) * sample_dt
+
+
+def _require_sustained_high_altitude(
+    pa: pd.Series,
+    sample_dt: float,
+    altitude_ft: float,
+    min_seconds: float,
+) -> None:
+    """Reject logs that lack a long enough contiguous segment above ``altitude_ft``."""
+    high_alt_seconds = _longest_seconds_above_altitude(pa, sample_dt, altitude_ft)
+    if high_alt_seconds < min_seconds:
+        min_minutes = min_seconds / 60.0
+        observed_minutes = high_alt_seconds / 60.0
+        raise ValueError(
+            f"VREF estimate requires at least {min_minutes:.0f} continuous minutes above "
+            f"FL{altitude_ft / 100:.0f} ({altitude_ft:.0f} ft pressure altitude); "
+            f"longest segment was {observed_minutes:.1f} min. "
+            "POM cruise performance assumes maximum continuous power (MCP); below ~FL300 "
+            "thrust must be reduced to stay under VMO, so cruise data from lower altitudes "
+            "cannot be used for an accurate weight estimate."
+        )
 
 
 def _longest_true_run(mask: np.ndarray) -> tuple[int, int]:
@@ -158,6 +196,9 @@ def compute_vref(csv_path: str | Path, model_override: str | None = None) -> Vre
     pa = frame[log_parser.COL_ALT_IND] + (
         atmosphere.STD_PRESSURE_INHG - frame[log_parser.COL_BARO]
     ) * atmosphere.FT_PER_INHG
+
+    # --- High-altitude eligibility (MCP/VMO; see FL300_FT / MIN_HIGH_ALT_SECONDS) ---
+    _require_sustained_high_altitude(pa, sample_dt, FL300_FT, MIN_HIGH_ALT_SECONDS)
 
     # --- Cruise altitude and block (eligible rows only; see _detect_cruise_block) ---
     pom_min_alt_ft = float(model.pom["altitude_ft"].min())

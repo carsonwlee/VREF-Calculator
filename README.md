@@ -93,7 +93,9 @@ single- and multi-engine logs both work automatically.
 flowchart TD
     Z["Detect model from airframe_name (or --model) -> load POM/AFM data"] --> A
     A["Load & clean CSV"] --> B["Compute pressure altitude per row"]
-    B --> C["Cruise alt = PA bin (nearest 100 ft) with max dwell time"]
+    B --> B2{"Longest run PA >= FL300 >= 20 min?"}
+    B2 -->|no| X["Reject: MCP/VMO performance requirement not met"]
+    B2 -->|yes| C["Cruise alt = PA bin (nearest 100 ft) with max dwell time"]
     C --> D["Cruise block = longest run near that alt; take middle row"]
     D --> E["Read mid-row OAT and TAS"]
     E --> F["ISA deviation = OAT - ISA(PA), tropopause-aware"]
@@ -105,24 +107,30 @@ flowchart TD
 
 1. **Detect the aircraft** from the log's `airframe_name` (or `--model`), and load
    that model's data files and parameters.
-2. **Find the cruise altitude:** pressure altitude is computed per row and binned to
+2. **High-altitude eligibility:** after computing pressure altitude, the log must
+   contain at least **20 continuous minutes** above **FL300** (30,000 ft pressure
+   altitude). Otherwise the tool rejects the flight. POM cruise charts assume engines
+   at maximum continuous power (MCP); below roughly FL300, indicated airspeed
+   approaches VMO and thrust must be reduced, so logged TAS and fuel flow no longer
+   match chart conditions.
+3. **Find the cruise altitude:** pressure altitude is computed per row and binned to
    the nearest 100 ft. Only *cruise-eligible* rows count toward dwell time: pressure
    altitude at or above the POM table minimum, and IAS ≥ 120 kt or TAS ≥ 150 kt
    (to exclude ground/taxi/idle). The eligible bin with the most dwell time wins. If
    no rows qualify, the tool falls back to unfiltered dwell and warns.
-3. **Sample mid-cruise:** take the middle row of the longest continuous stretch of
+4. **Sample mid-cruise:** take the middle row of the longest continuous stretch of
    eligible samples near the cruise altitude for a representative OAT and TAS.
-4. **ISA deviation:** subtract standard-atmosphere temperature at that pressure
+5. **ISA deviation:** subtract standard-atmosphere temperature at that pressure
    altitude from the observed OAT (tropopause-aware — the standard temperature holds
    constant above 36,089 ft).
-5. **Solve cruise weight:** the POM cruise table gives KTAS as a function of (ISA
+6. **Solve cruise weight:** the POM cruise table gives KTAS as a function of (ISA
    deviation, altitude, weight). At the observed altitude and ISA deviation, build a
    KTAS-vs-weight curve and invert it to find the weight matching the logged TAS.
-6. **Integrate fuel burn:** sum engine fuel flow second-by-second from mid-cruise to
+7. **Integrate fuel burn:** sum engine fuel flow second-by-second from mid-cruise to
    landing and convert to pounds using the model's fuel density.
-7. **Detect landing:** the first row after cruise where IAS drops below the model's
+8. **Detect landing:** the first row after cruise where IAS drops below the model's
    threshold. Landing weight = cruise weight − fuel burned.
-8. **Read VREF:** interpolate VREF (KIAS) from the landing chart, which depends on
+9. **Read VREF:** interpolate VREF (KIAS) from the landing chart, which depends on
    landing weight only.
 
 ---
@@ -197,6 +205,11 @@ All models are assumed to use this same schema and table structure.
 
 ## Assumptions & limitations
 
+- **High-altitude requirement:** VREF is only computed when the log contains at least
+  20 continuous minutes above FL300 (30,000 ft pressure altitude). POM cruise
+  performance assumes maximum continuous power (MCP); below roughly FL300, thrust must
+  be reduced to stay under VMO, so lower-altitude cruise data cannot support an
+  accurate weight estimate.
 - **Sampling rate** is assumed to be 1 Hz (one row = one second) for fuel-burn
   integration.
 - **Weight from TAS** can be poorly constrained where KTAS barely changes with weight
